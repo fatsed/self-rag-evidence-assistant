@@ -1,8 +1,7 @@
 from tempfile import SpooledTemporaryFile
-from typing import Optional
 
-from fastapi import FastAPI, File, Form, UploadFile
-from pydantic import BaseModel
+from fastapi import FastAPI, File, Form, UploadFile, HTTPException
+from pydantic import BaseModel, Field
 
 from src.pipeline import run_pipeline
 
@@ -16,8 +15,8 @@ app = FastAPI(
 
 class AskRequest(BaseModel):
     question: str
-    top_k: Optional[int] = 3
-    min_score: Optional[float] = 0.25
+    top_k: int = Field(default=3, ge=1, le=5)
+    min_score: float = Field(default=0.25, ge=0, le=1)
 
 
 class APIUploadFile:
@@ -53,39 +52,34 @@ def health_check():
 
 @app.post("/ask")
 def ask_question(request: AskRequest):
-    result = run_pipeline(
-        uploaded_files=[],
-        question=request.question,
-        top_k=request.top_k,
-        min_score=request.min_score,
-    )
-
-    return result
+    raise HTTPException(status_code=400, detail="A document is required. Use /ask-file.")
 
 
 @app.post("/ask-file")
 async def ask_question_with_file(
     question: str = Form(...),
-    top_k: int = Form(3),
-    min_score: float = Form(0.25),
+    top_k: int = Form(3, ge=1, le=5),
+    min_score: float = Form(0.25, ge=0, le=1),
     file: UploadFile = File(...),
 ):
-    temp_file = SpooledTemporaryFile()
-    temp_file.write(await file.read())
-    temp_file.seek(0)
-
-    uploaded_files = [
-        APIUploadFile(
-            name=file.filename,
-            file=temp_file,
-        )
-    ]   
-
-    result = run_pipeline(
-        uploaded_files=uploaded_files,
-        question=question,
-        top_k=top_k,
-        min_score=min_score,
-    )
-
-    return result
+    if not question.strip():
+        raise HTTPException(status_code=422, detail="Question must not be blank.")
+    try:
+        with SpooledTemporaryFile(max_size=1024 * 1024) as temp_file:
+            total = 0
+            while chunk := await file.read(64 * 1024):
+                total += len(chunk)
+                if total > 10 * 1024 * 1024:
+                    raise HTTPException(status_code=413, detail="File exceeds 10 MiB.")
+                temp_file.write(chunk)
+            temp_file.seek(0)
+            from starlette.concurrency import run_in_threadpool
+            return await run_in_threadpool(
+                run_pipeline,
+                uploaded_files=[APIUploadFile(name=file.filename or "document", file=temp_file)],
+                question=question,
+                top_k=top_k,
+                min_score=min_score,
+            )
+    finally:
+        await file.close()

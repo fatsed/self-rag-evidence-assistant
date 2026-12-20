@@ -1,4 +1,5 @@
 import streamlit as st
+from html import escape
 from src.pipeline import run_pipeline
 
 st.set_page_config(
@@ -220,7 +221,7 @@ if st.session_state.result:
         st.markdown(
             f"""
                 <div class="answer-box">
-                    {answer}
+                    {escape(str(answer))}
                 </div>
                 """,
             unsafe_allow_html=True,
