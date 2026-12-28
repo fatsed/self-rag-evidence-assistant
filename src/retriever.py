@@ -18,6 +18,11 @@ def retrieve_relevant_chunks(question, chunks, top_k=3, min_score=0.25):
     find the most relevant chunks for the user question.
     only keep chunks with similarity score above min_score.
     """
+    if type(top_k) is not int or top_k <= 0:
+        raise ValueError("top_k must be a positive integer")
+    if isinstance(min_score, bool) or not isinstance(min_score, (int, float)) or not -1 <= min_score <= 1:
+        raise ValueError("min_score must be a finite number between -1 and 1")
+
     if not chunks:
         return []
 
@@ -28,13 +33,13 @@ def retrieve_relevant_chunks(question, chunks, top_k=3, min_score=0.25):
 
     similarities = cosine_similarity(question_embedding, chunk_embeddings)[0]
 
-    top_indices = np.argsort(similarities)[::-1]
+    top_indices = np.argsort(-similarities, kind="stable")
 
     results = []
 
     for index in top_indices:
         score = float(similarities[index])
-        if score < min_score:
+        if not np.isfinite(score) or score < min_score:
             continue
         chunk = chunks[index]
         results.append(
