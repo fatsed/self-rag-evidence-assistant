@@ -10,7 +10,7 @@ def critique_evidence_chunk(question, chunk):
     """
     if client is None:
         return {
-            "evidence_label": chunk.get("evidence_label", "Unknown"),
+            "evidence_label": "Unknown",
             "evidence_reason": missing_api_key_message(),
         }
 
@@ -56,12 +56,20 @@ def critique_evidence_chunk(question, chunk):
         )
 
         critique_text = response.choices[0].message.content.strip()
-        return json.loads(critique_text)
+        result = json.loads(critique_text)
+        if not isinstance(result, dict):
+            raise ValueError("Evidence critique must be a JSON object")
+        if result.get("evidence_label") not in ("Relevant", "Partially relevant", "Irrelevant"):
+            raise ValueError("Invalid evidence label")
+        reason = result.get("evidence_reason")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("Missing evidence reason")
+        return {"evidence_label": result["evidence_label"], "evidence_reason": reason.strip()}
 
-    except Exception as error:
+    except Exception:
         return {
-            "evidence_label": chunk.get("evidence_label", "Unknown"),
-            "evidence_reason": f"Evidence critique failed. Error: {error}",
+            "evidence_label": "Unknown",
+            "evidence_reason": "Evidence critique failed or returned an invalid response.",
         }
 
 def critique_retrieved_evidence(question, retrieved_chunks):
@@ -75,9 +83,10 @@ def critique_retrieved_evidence(question, retrieved_chunks):
 
         updated_chunk = {
             **chunk,
+            "retrieval_label": chunk.get("evidence_label", "Unknown"),
             "evidence_label": critique.get(
                 "evidence_label",
-                chunk.get("evidence_label", "Unknown")
+                "Unknown"
             ),
             "evidence_reason": critique.get(
                 "evidence_reason",
