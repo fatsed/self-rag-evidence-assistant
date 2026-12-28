@@ -3,6 +3,11 @@ def split_text_into_chunks(text, chunk_size=120, overlap=30):
     split a long text into smaller overlapping chunks.
     chunk_size and overlap are based on number of words.
     """
+    if type(chunk_size) is not int or chunk_size <= 0:
+        raise ValueError("chunk_size must be a positive integer")
+    if type(overlap) is not int or not 0 <= overlap < chunk_size:
+        raise ValueError("overlap must satisfy 0 <= overlap < chunk_size")
+
     words = text.split()
     chunks = []
 
@@ -17,6 +22,9 @@ def split_text_into_chunks(text, chunk_size=120, overlap=30):
         chunk_text = " ".join(chunk_words)
 
         chunks.append(chunk_text)
+
+        if end >= len(words):
+            break
 
         start += chunk_size - overlap
 
